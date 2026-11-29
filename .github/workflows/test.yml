@@ -1,0 +1,24 @@
+name: test
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Pick a watch simulator
+        run: |
+          ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,v in d.items() if "watchOS" in k for x in v))')
+          echo "SIM=$ID" >> "$GITHUB_ENV"
+      - name: Build and unit-test (watchOS simulator)
+        run: |
+          set -o pipefail
+          xcodebuild test -project Tamalpais.xcodeproj -scheme Tamalpais \
+            -destination "id=$SIM" CODE_SIGNING_ALLOWED=NO | tail -40

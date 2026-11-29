@@ -1,0 +1,37 @@
+name: Tamalpais
+options:
+  bundleIdPrefix: dev.onyx
+  deploymentTarget:
+    watchOS: "10.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Tamalpais:
+    type: application
+    platform: watchOS
+    sources: [Tamalpais]
+    info:
+      path: Tamalpais/Info.plist
+      properties:
+        CFBundleDisplayName: Tamalpais
+        WKApplication: true
+        WKWatchOnly: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.onyx.tamalpais
+        INFOPLIST_KEY_CFBundleDisplayName: Tamalpais
+    scheme:
+      testTargets: [TamalpaisTests]
+  TamalpaisTests:
+    type: bundle.unit-test
+    platform: watchOS
+    sources: [TamalpaisTests]
+    dependencies:
+      - target: Tamalpais
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
