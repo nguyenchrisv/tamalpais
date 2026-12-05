@@ -20,6 +20,11 @@ targets:
         CFBundleDisplayName: Tamalpais
         WKApplication: true
         WKWatchOnly: true
+        NSHealthShareUsageDescription: Tamalpais saves your cycling rides to Health.
+        NSHealthUpdateUsageDescription: Tamalpais saves your cycling rides to Health.
+        NSLocationWhenInUseUsageDescription: Tamalpais records your cycling route while you ride.
+        # Keeps the ride recording with the wrist down / screen off.
+        WKBackgroundModes: [workout-processing]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.onyx.tamalpais
