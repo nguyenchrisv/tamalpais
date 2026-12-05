@@ -100,7 +100,12 @@ final class WorkoutController: NSObject, ObservableObject {
             lastError = "Workout recording failed to start: \(error.localizedDescription)"
             return
         }
-        session.activate(with: .active)
+        do {
+            try session.startActivity(with: .now)
+        } catch {
+            lastError = "Workout failed to activate: \(error.localizedDescription)"
+            return
+        }
 
         locations.onFixes = { [weak self] fixes in
             Task { @MainActor in self?.appendRouteLocations(fixes) }
@@ -143,7 +148,7 @@ final class WorkoutController: NSObject, ObservableObject {
 
     private func appendRouteLocations(_ fixes: [CLLocation]) {
         guard phase == .running, let routeBuilder = routeBuilder, !fixes.isEmpty else { return }
-        routeBuilder.append(fixes) { [weak self] _, error in
+        routeBuilder.append(with: fixes) { [weak self] _, error in
             guard let error else { return }
             Task { @MainActor in
                 self?.lastError = "Route append failed: \(error.localizedDescription)"
