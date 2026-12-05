@@ -98,12 +98,25 @@ final class WorkoutController: NSObject, ObservableObject {
             phase = .idle
             return
         }
-        // Share-only: the app writes workouts and routes, it never reads.
-        let toShare: Set<HKSampleType> = [HKObjectType.workoutType(), HKSeriesType.workoutRoute()]
+        // Share-only: the app writes workouts, routes, distance and energy,
+        // it never reads.
+        let toShare: Set<HKSampleType> = [
+            HKObjectType.workoutType(),
+            HKSeriesType.workoutRoute(),
+            HKQuantityType.quantityType(forIdentifier: .distanceCycling)!,
+            HKQuantityType.quantityType(forIdentifier: .activeEnergyBurned)!,
+        ]
         do {
             try await healthStore.requestAuthorization(toShare: toShare, read: [])
         } catch {
             lastError = "Health permission request failed: \(error.localizedDescription)"
+            phase = .idle
+            return
+        }
+        // W3: the rider may have tapped End while the permission sheet was up.
+        if phase == .ended {
+            phase = .idle
+            return
         }
 
         let config = HKWorkoutConfiguration()
