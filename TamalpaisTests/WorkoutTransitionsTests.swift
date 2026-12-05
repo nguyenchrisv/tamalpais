@@ -27,10 +27,13 @@ final class WorkoutTransitionsTests: XCTestCase {
 
     // MARK: Illegal transitions are rejected (nil → controller no-op)
 
-    func testCannotStartTwice() {
+    func testCannotStartUnlessIdleOrEnded() {
         XCTAssertNil(WorkoutTransitions.next(after: .start, from: .running))
         XCTAssertNil(WorkoutTransitions.next(after: .start, from: .paused))
-        XCTAssertNil(WorkoutTransitions.next(after: .start, from: .ended))
+    }
+
+    func testStartFromEndedStartsNewRide() {
+        XCTAssertEqual(WorkoutTransitions.next(after: .start, from: .ended), .running)
     }
 
     func testCannotPauseUnlessRunning() {
@@ -69,6 +72,11 @@ final class WorkoutTransitionsTests: XCTestCase {
         step(.end)
         XCTAssertEqual(phase, .ended)
         step(.resume) // no-op: ride over
+        XCTAssertEqual(phase, .ended)
+        // A new ride can start after the previous one ended.
+        step(.start)
+        XCTAssertEqual(phase, .running)
+        step(.end)
         XCTAssertEqual(phase, .ended)
     }
 }

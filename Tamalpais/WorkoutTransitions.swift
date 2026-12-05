@@ -20,7 +20,8 @@ enum WorkoutTransitions {
 
     static func next(after action: Action, from phase: WorkoutPhase) -> WorkoutPhase? {
         switch (action, phase) {
-        case (.start, .idle):
+        case (.start, .idle), (.start, .ended):
+            // Starting a fresh ride after one has ended is legal.
             return .running
         case (.pause, .running):
             return .paused
