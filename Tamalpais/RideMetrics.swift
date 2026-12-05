@@ -33,7 +33,9 @@ struct RideMetrics: Equatable {
 /// - Outliers: a fix implying more than `maxPlausibleSpeed` since the previous
 ///   fix (beyond the accuracy radius) is dropped.
 /// - Auto-pause: below `autoPauseSpeed` (~1.5 mph) for `autoPauseAfter` seconds.
-///   The slow seconds before the pause triggers are not counted as moving.
+///   The slow seconds before the pause triggers are not counted as moving, nor
+///   is the interval before the fix that resumes. Slow distance that clears the
+///   accuracy radius (walking the bike) still counts as distance.
 /// - Tunnel gaps: after more than `gapThreshold` seconds without a fix, the
 ///   straight line to the next fix counts if its average speed is plausible and
 ///   above the pause speed; otherwise the gap counts as stopped.
@@ -101,7 +103,8 @@ struct RideMetricsEngine {
 
         if moving {
             slowSince = nil
-            if isAutoPaused {
+            let resuming = isAutoPaused
+            if resuming {
                 isAutoPaused = false
             } else {
                 movingTime += pendingSlowTime
@@ -109,6 +112,14 @@ struct RideMetricsEngine {
             }
             pendingSlowTime = 0
             pendingSlowDistance = 0
+            if resuming {
+                // The rider may have sat still for most of the interval before
+                // this fix (Monica/Winston, PR #11): don't credit it as moving
+                // time, and count only the real position change as distance.
+                distanceMeters += d
+                speed = segmentSpeed
+                return true
+            }
             movingTime += dt
             // Receiver (Doppler) speed is far steadier than the difference of two
             // noisy fixes, so integrate it when valid; zig-zag noise between fixes
@@ -118,12 +129,17 @@ struct RideMetricsEngine {
             return true
         }
 
-        // Slow segment.
+        // Slow segment. Real moves beyond the accuracy radius (walking the bike)
+        // still count as distance, but never as moving time once paused.
         speed = max(0, segmentSpeed)
-        if isAutoPaused { return true }
+        if isAutoPaused {
+            distanceMeters += segmentDistance
+            return true
+        }
         if isGap {
             // A long gap at walking pace or less: treat it as a stop.
             isAutoPaused = true
+            distanceMeters += pendingSlowDistance + segmentDistance
             pendingSlowTime = 0
             pendingSlowDistance = 0
             return true
@@ -134,6 +150,7 @@ struct RideMetricsEngine {
         pendingSlowDistance += segmentDistance
         if s.timestamp.timeIntervalSince(since) >= config.autoPauseAfter {
             isAutoPaused = true
+            distanceMeters += pendingSlowDistance
             pendingSlowTime = 0
             pendingSlowDistance = 0
         }
@@ -147,7 +164,7 @@ struct RideMetricsEngine {
         }
         let stale = now.timeIntervalSince(last) > config.gapThreshold
         return RideMetrics(
-            distanceMeters: distanceMeters + (isAutoPaused ? 0 : pendingSlowDistance),
+            distanceMeters: distanceMeters + pendingSlowDistance,
             currentSpeed: (isAutoPaused || stale) ? 0 : speed,
             elapsed: max(0, now.timeIntervalSince(start)),
             movingTime: movingTime + (isAutoPaused ? 0 : pendingSlowTime),

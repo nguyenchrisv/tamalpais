@@ -152,6 +152,30 @@ final class RideMetricsTests: XCTestCase {
         XCTAssertEqual(m.distanceMeters, 300, accuracy: 3)
     }
 
+    func testResumeAfterSignalDropDoesNotCreditTheStillTime() {
+        // Monica/Winston (PR #11): paused at a light, no fix for 8 s, then a moving fix.
+        var e = RideMetricsEngine()
+        let p = ride(&e, from: 0, to: 30, v: 5, north: 0)          // 150 m, 30 s moving
+        for t in 31...40 { e.ingest(fix(Double(t), north: p, speed: 0)) }
+        XCTAssertTrue(e.metrics(at: t0.addingTimeInterval(40)).isAutoPaused)
+        e.ingest(fix(48, north: p + 5, speed: 5))                  // rolled 5 m in the last second
+        let m = e.metrics(at: t0.addingTimeInterval(48))
+        XCTAssertFalse(m.isAutoPaused)
+        XCTAssertEqual(m.movingTime, 30, accuracy: 0.001, "the 8 s before the resume fix was standing still")
+        XCTAssertEqual(m.distanceMeters, 155, accuracy: 1, "real position change, not 5 m/s x 8 s")
+    }
+
+    func testWalkingTheBikeKeepsDistanceButNotMovingTime() {
+        // Monica (PR #11): slow distance used to vanish once auto-pause triggered.
+        var e = RideMetricsEngine()
+        let p = ride(&e, from: 0, to: 30, v: 5, north: 0)          // 150 m
+        ride(&e, from: 31, to: 151, v: 0.5, north: p)              // 2 min walking, 60 m
+        let m = e.metrics(at: t0.addingTimeInterval(151))
+        XCTAssertTrue(m.isAutoPaused)
+        XCTAssertEqual(m.movingTime, 30, accuracy: 0.001)
+        XCTAssertEqual(m.distanceMeters, 210, accuracy: 6)
+    }
+
     func testShortStopUnderFiveSecondsDoesNotPause() {
         var e = RideMetricsEngine()
         let p = ride(&e, from: 0, to: 20, v: 5, north: 0)
