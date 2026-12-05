@@ -68,7 +68,7 @@ final class WorkoutController: NSObject, ObservableObject {
             return
         }
         // Share-only: the app writes workouts and routes, it never reads.
-        let toShare: Set<HKObjectType> = [HKObjectType.workoutType(), HKSeriesType.routeType()]
+        let toShare: Set<HKSampleType> = [HKObjectType.workoutType(), HKSeriesType.workoutRoute()]
         do {
             try await healthStore.requestAuthorization(toShare: toShare, read: [])
         } catch {
@@ -89,7 +89,8 @@ final class WorkoutController: NSObject, ObservableObject {
         session.delegate = self
 
         let builder = HKWorkoutBuilder(healthStore: healthStore, configuration: config, device: .local())
-        let routeBuilder = HKWorkoutRouteBuilder(healthStore: healthStore, device: .local())
+        // The route builder is owned by the workout builder (watchOS pattern).
+        let routeBuilder = builder.seriesBuilder(for: HKSeriesType.workoutRoute()) as? HKWorkoutRouteBuilder
         self.session = session
         self.workoutBuilder = builder
         self.routeBuilder = routeBuilder
@@ -148,7 +149,10 @@ final class WorkoutController: NSObject, ObservableObject {
 
     private func appendRouteLocations(_ fixes: [CLLocation]) {
         guard phase == .running, let routeBuilder = routeBuilder, !fixes.isEmpty else { return }
-        routeBuilder.append(with: fixes) { [weak self] _, error in
+        // Apple's guidance: don't store fixes worse than 50 m accuracy.
+        let usable = fixes.filter { $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy <= 50 }
+        guard !usable.isEmpty else { return }
+        routeBuilder.insertRouteData(usable) { [weak self] _, error in
             guard let error else { return }
             Task { @MainActor in
                 self?.lastError = "Route append failed: \(error.localizedDescription)"
