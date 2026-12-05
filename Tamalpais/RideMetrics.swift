@@ -30,7 +30,8 @@ struct RideMetrics: Equatable {
 ///   only moves once it leaves the fixes' accuracy radius, so a parked watch does
 ///   not accumulate distance; while moving, distance integrates the receiver's
 ///   speed when it is valid, so position noise does not inflate it.
-/// - Outliers: a fix implying more than `maxPlausibleSpeed` is dropped.
+/// - Outliers: a fix implying more than `maxPlausibleSpeed` since the previous
+///   fix (beyond the accuracy radius) is dropped.
 /// - Auto-pause: below `autoPauseSpeed` (~1.5 mph) for `autoPauseAfter` seconds.
 ///   The slow seconds before the pause triggers are not counted as moving.
 /// - Tunnel gaps: after more than `gapThreshold` seconds without a fix, the
@@ -79,7 +80,12 @@ struct RideMetricsEngine {
         let d = Self.distance(a, s)
         let sinceAnchor = s.timestamp.timeIntervalSince(a.timestamp)
         let implied = sinceAnchor > 0 ? d / sinceAnchor : 0
-        guard implied <= config.maxPlausibleSpeed else { return false }
+        // Plausibility is judged over the time since the previous fix, not since
+        // the anchor: after a long park the anchor is old, and averaging a
+        // multipath jump over that whole stretch would make it look plausible.
+        // The accuracy radius is allowed for, since a slow anchor lags by up to it.
+        let jitterRadius = max(a.horizontalAccuracy, s.horizontalAccuracy)
+        guard max(0, d - jitterRadius) / dt <= config.maxPlausibleSpeed else { return false }
 
         let isGap = dt > config.gapThreshold
         // Across a gap the receiver's instantaneous speed says nothing about the
@@ -87,7 +93,6 @@ struct RideMetricsEngine {
         let segmentSpeed = (isGap || s.speed < 0) ? implied : s.speed
         let moving = segmentSpeed >= config.autoPauseSpeed
         // While slow, stay put until the fix leaves the accuracy radius (jitter).
-        let jitterRadius = max(a.horizontalAccuracy, s.horizontalAccuracy)
         let moved = moving || d > jitterRadius
         let segmentDistance = moved ? d : 0
 

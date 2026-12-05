@@ -99,6 +99,28 @@ final class RideMetricsTests: XCTestCase {
         XCTAssertEqual(e.metrics(at: t0.addingTimeInterval(60)).distanceMeters, 300, accuracy: 1)
     }
 
+    func testJumpAfterLongParkIsRejectedWithoutReceiverSpeed() {
+        // Winston (PR #11 QA): after a 5-minute park the anchor is old, so a 1 km
+        // multipath jump averaged over it looked plausible (3.3 m/s) when the
+        // receiver speed was invalid. Plausibility now uses the time since the last fix.
+        var e = RideMetricsEngine()
+        for t in 0...300 { e.ingest(fix(Double(t), north: 0, accuracy: 10, speed: -1)) }
+        XCTAssertFalse(e.ingest(fix(301, north: 1_000, accuracy: 10, speed: -1)), "1 km in 1 s")
+        XCTAssertEqual(e.metrics(at: t0.addingTimeInterval(301)).distanceMeters, 0, accuracy: 0.001)
+        // Riding away normally afterwards still works.
+        ride(&e, from: 302, to: 330, v: 5, north: 0, useReceiverSpeed: false)
+        XCTAssertEqual(e.metrics(at: t0.addingTimeInterval(330)).distanceMeters, 140, accuracy: 15)
+    }
+
+    func testSlowWalkWithPoorAccuracyIsNotRejected() {
+        // The anchor lags a slow fix by up to the accuracy radius; that lag must
+        // not read as an implausible jump.
+        var e = RideMetricsEngine()
+        for t in 0...120 {
+            XCTAssertTrue(e.ingest(fix(Double(t), north: 0.5 * Double(t), accuracy: 25, speed: 0.5)), "t=\(t)")
+        }
+    }
+
     func testInaccurateAndInvalidFixesAreRejected() {
         var e = RideMetricsEngine()
         XCTAssertTrue(e.ingest(fix(0, north: 0)))
