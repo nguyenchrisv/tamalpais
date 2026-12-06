@@ -63,7 +63,11 @@ struct RouteNavigator {
         let window: ClosedRange<Double> = started
             ? max(0, progress - config.searchBehind)...min(route.length, progress + config.searchAhead)
             : 0...route.length
-        let match = nearest(to: c, within: window)
+        // First fix: on a loop the start and finish coincide, so take the earliest
+        // part of the route within reach, not the nearest (which GPS noise could put
+        // on the finish and end the ride at once).
+        let match = started ? nearest(to: c, within: window)
+            : (earliest(to: c, within: config.offRouteDistance) ?? nearest(to: c, within: window))
         let global = started && match.crossTrack > config.offRouteDistance
             ? nearest(to: c, within: 0...route.length) : match
         // Never jump backwards beyond the search window via the global match: a loop
@@ -115,24 +119,43 @@ struct RouteNavigator {
 
     private struct Match { var along: Double; var crossTrack: Double }
 
+    /// Closest point on the first stretch of route that comes within `radius` of `c`.
+    private func earliest(to c: Coordinate, within radius: Double) -> Match? {
+        var best: Match?
+        let pts = route.points, cum = route.cumulative
+        for i in 1..<pts.count {
+            let m = project(c, onSegment: i)
+            if m.crossTrack <= radius {
+                if best == nil || m.crossTrack < best!.crossTrack { best = m }
+            } else if best != nil, cum[i - 1] - best!.along > radius * 2 {
+                break   // left that stretch: later passes (the loop's finish) don't count
+            }
+        }
+        return best
+    }
+
     /// Closest point on the route to `c`, among segments overlapping `window`.
     private func nearest(to c: Coordinate, within window: ClosedRange<Double>) -> Match {
         var best = Match(along: progress, crossTrack: .infinity)
         let pts = route.points, cum = route.cumulative
         for i in 1..<pts.count {
             guard cum[i] >= window.lowerBound, cum[i - 1] <= window.upperBound else { continue }
-            let a = Geo.project(pts[i - 1], origin: c)
-            let b = Geo.project(pts[i], origin: c)
-            let dx = b.x - a.x, dy = b.y - a.y
-            let len2 = dx * dx + dy * dy
-            var t = len2 > 0 ? -(a.x * dx + a.y * dy) / len2 : 0
-            t = min(1, max(0, t))
-            let px = a.x + t * dx, py = a.y + t * dy
-            let dist = (px * px + py * py).squareRoot()
-            if dist < best.crossTrack {
-                best = Match(along: cum[i - 1] + t * (cum[i] - cum[i - 1]), crossTrack: dist)
-            }
+            let m = project(c, onSegment: i)
+            if m.crossTrack < best.crossTrack { best = m }
         }
         return best
+    }
+
+    /// Foot of the perpendicular from `c` onto segment i-1...i.
+    private func project(_ c: Coordinate, onSegment i: Int) -> Match {
+        let pts = route.points, cum = route.cumulative
+        let a = Geo.project(pts[i - 1], origin: c)
+        let b = Geo.project(pts[i], origin: c)
+        let dx = b.x - a.x, dy = b.y - a.y
+        let len2 = dx * dx + dy * dy
+        var t = len2 > 0 ? -(a.x * dx + a.y * dy) / len2 : 0
+        t = min(1, max(0, t))
+        let px = a.x + t * dx, py = a.y + t * dy
+        return Match(along: cum[i - 1] + t * (cum[i] - cum[i - 1]), crossTrack: (px * px + py * py).squareRoot())
     }
 }

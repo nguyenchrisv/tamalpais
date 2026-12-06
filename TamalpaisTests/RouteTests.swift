@@ -231,6 +231,26 @@ final class RouteNavigatorTests: XCTestCase {
         XCTAssertFalse(nav.state.isFinished)
     }
 
+    func testClosedLoopStartNearTheFinishDoesNotEndTheRide() {
+        // Winston's I4 (PR #13): a loop from home starts and ends at the same spot.
+        // A first fix a few metres onto the finish segment must start the ride, not end it.
+        let loop = Route(name: "loop", points: path(legs: [(0, 500), (90, 500), (180, 500), (270, 500)]))
+        XCTAssertLessThan(Geo.distance(loop.points.first!, loop.points.last!), 1)
+        var nav = RouteNavigator(route: loop)
+        let nearFinish = offset(loop.coordinate(at: loop.length - 3), bearing: 0, meters: 1)
+        let events = nav.update(nearFinish, at: t0)
+        XCTAssertFalse(events.contains(.finished))
+        XCTAssertFalse(nav.state.isFinished)
+        XCTAssertLessThan(nav.state.progress, 10)
+        // And it still finishes after the lap.
+        var d = 5.0, t = 1.0, finished = false
+        while d <= loop.length {
+            finished = finished || nav.update(loop.coordinate(at: d), at: t0.addingTimeInterval(t)).contains(.finished)
+            d += 5; t += 1
+        }
+        XCTAssertTrue(finished)
+    }
+
     func testShortcutRejoinAheadAdvancesProgress() {
         // Cutting the corner: from 400 m on leg 1 straight to 700 m (200 m into leg 2).
         var nav = RouteNavigator(route: route)
