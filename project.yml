@@ -13,7 +13,13 @@ targets:
   Tamalpais:
     type: application
     platform: watchOS
-    sources: [Tamalpais]
+    sources:
+      - path: Tamalpais
+        excludes: ["Routes/**"]
+      # Bundled GPX routes (#7), copied as a folder so the app finds Routes/*.gpx.
+      - path: Tamalpais/Routes
+        type: folder
+        buildPhase: resources
     info:
       path: Tamalpais/Info.plist
       properties:
